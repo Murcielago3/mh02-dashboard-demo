@@ -28,66 +28,90 @@
             <label>Daily Hours Log</label>
             <p class="section-desc">Log hours per project for each working day. Add more project rows as needed.</p>
           </div>
-          <button type="button" class="btn-add-task" @click="addRow">
+          <button type="button" class="btn-add-task" @click="addGroup">
             <span class="material-symbols-outlined">add</span>
             Add Project
           </button>
         </div>
 
-        <!-- One card per work item: project -> stage -> subtask, then the week -->
+        <!-- One card per PROJECT (picked once); add as many stage/subtask lines
+             under it as needed without re-selecting the project. -->
         <div class="entry-cards">
-          <div v-for="(row, ri) in rows" :key="ri" class="entry-card" :class="{ filled: rowTotal(ri) > 0 }">
+          <div v-for="(group, gi) in groups" :key="gi" class="entry-card" :class="{ filled: groupTotal(gi) > 0 }">
             <div class="ec-head">
               <div class="ec-selects">
-                <select v-model="row.project_id" required class="ec-select ec-project"
-                        @change="onProjectChange(row)">
+                <select v-model="group.project_id" required class="ec-select ec-project"
+                        @change="onProjectChange(group)">
                   <option :value="null" disabled>Select project…</option>
                   <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}</option>
                 </select>
-
-                <template v-if="row.project_id && stagesFor(row.project_id).length">
-                  <span class="ec-arrow material-symbols-outlined">chevron_right</span>
-                  <select v-model="row.stage_id" required class="ec-select ec-stage"
-                          :class="{ missing: rowTotal(ri) > 0 && !row.stage_id }"
-                          @change="row.subtask_id = null">
-                    <option :value="null" disabled>Select stage…</option>
-                    <option v-for="s in stagesFor(row.project_id)" :key="s.id" :value="s.id">
-                      {{ s.name }} · {{ s.completion_percent }}%
-                    </option>
-                  </select>
-
-                  <template v-if="row.stage_id">
-                    <span class="ec-arrow material-symbols-outlined">chevron_right</span>
-                    <select v-model="row.subtask_id" class="ec-select ec-sub">
-                      <option :value="null">Subtask (optional)</option>
-                      <option v-for="t in subtasksFor(row.project_id, row.stage_id)" :key="t.id" :value="t.id">
-                        {{ t.status === 'completed' ? '✓ ' : '' }}{{ t.title }}
-                      </option>
-                    </select>
-                  </template>
-                </template>
               </div>
 
               <div class="ec-right">
-                <span class="ec-total" :class="{ on: rowTotal(ri) > 0 }">{{ rowTotal(ri) }}h</span>
-                <button type="button" class="ec-remove" @click="removeRow(ri)" :disabled="rows.length === 1"
-                        title="Remove this row">
+                <span class="ec-total" :class="{ on: groupTotal(gi) > 0 }">{{ groupTotal(gi) }}h</span>
+                <button type="button" class="ec-remove" @click="removeGroup(gi)" :disabled="groups.length === 1"
+                        title="Remove this project">
                   <span class="material-symbols-outlined">delete</span>
                 </button>
               </div>
             </div>
 
-            <div class="ec-days">
-              <label v-for="(d, di) in weekDays" :key="di" class="ec-day" :class="{ weekend: di >= 5 }">
-                <span class="ec-day-name">{{ d.short }}</span>
-                <span class="ec-day-date">{{ d.dateLabel }}</span>
-                <input v-model.number="row.daily[di]" type="number" step="0.5" min="0" max="24"
-                       class="ec-day-input" placeholder="0" />
-              </label>
+            <!-- Stage / subtask lines for this project -->
+            <div class="ec-lines">
+              <div v-for="(line, li) in group.lines" :key="li" class="ec-line">
+                <div class="ec-line-head">
+                  <div class="ec-selects">
+                    <template v-if="group.project_id && stagesFor(group.project_id).length">
+                      <select v-model="line.stage_id" required class="ec-select ec-stage"
+                              :class="{ missing: lineTotal(line) > 0 && !line.stage_id }"
+                              @change="line.subtask_id = null">
+                        <option :value="null" disabled>Select stage…</option>
+                        <option v-for="s in stagesFor(group.project_id)" :key="s.id" :value="s.id">
+                          {{ s.name }} · {{ s.completion_percent }}%
+                        </option>
+                      </select>
+
+                      <template v-if="line.stage_id">
+                        <span class="ec-arrow material-symbols-outlined">chevron_right</span>
+                        <select v-model="line.subtask_id" class="ec-select ec-sub">
+                          <option :value="null">Subtask (optional)</option>
+                          <option v-for="t in subtasksFor(group.project_id, line.stage_id)" :key="t.id" :value="t.id">
+                            {{ t.status === 'completed' ? '✓ ' : '' }}{{ t.title }}
+                          </option>
+                        </select>
+                      </template>
+                    </template>
+                    <span v-else-if="group.project_id" class="ec-nostage">No stages — log hours directly</span>
+                    <span v-else class="ec-nostage">Pick a project above</span>
+                  </div>
+
+                  <div class="ec-line-right">
+                    <span class="ec-total sm" :class="{ on: lineTotal(line) > 0 }">{{ lineTotal(line) }}h</span>
+                    <button type="button" class="ec-remove" @click="removeLine(group, li)"
+                            :disabled="group.lines.length === 1" title="Remove this stage line">
+                      <span class="material-symbols-outlined">close</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="ec-days">
+                  <label v-for="(d, di) in weekDays" :key="di" class="ec-day" :class="{ weekend: di >= 5 }">
+                    <span class="ec-day-name">{{ d.short }}</span>
+                    <span class="ec-day-date">{{ d.dateLabel }}</span>
+                    <input v-model.number="line.daily[di]" type="number" step="0.5" min="0" max="24"
+                           class="ec-day-input" placeholder="0" />
+                  </label>
+                </div>
+
+                <input v-model="line.description" type="text" class="ec-desc"
+                       placeholder="What did you work on?" :required="lineTotal(line) > 0" />
+              </div>
             </div>
 
-            <input v-model="row.description" type="text" class="ec-desc"
-                   placeholder="What did you work on?" :required="rowTotal(ri) > 0" />
+            <button v-if="group.project_id" type="button" class="btn-add-stage" @click="addLine(group)">
+              <span class="material-symbols-outlined">add</span>
+              Add stage / subtask
+            </button>
           </div>
         </div>
 
@@ -157,7 +181,10 @@ const emit = defineEmits(['submit'])
 const store = useTimesheetStore()
 
 const description = ref('')
-const rows = ref([])
+// Grouped by project: each group is one project card holding one or more
+// stage/subtask "lines". Flattened to per-(project,stage,subtask) entries for
+// the store/API on every change (see the sync watcher below).
+const groups = ref([])
 const submitting = ref(false)
 const showDraftBanner = ref(false)
 
@@ -178,8 +205,28 @@ const weekDays = computed(() => {
   return days
 })
 
-function makeEmptyRow() {
-  return { project_id: null, stage_id: null, subtask_id: null, daily: [0, 0, 0, 0, 0, 0, 0], description: '' }
+function makeEmptyLine() {
+  return { stage_id: null, subtask_id: null, daily: [0, 0, 0, 0, 0, 0, 0], description: '' }
+}
+function makeEmptyGroup() {
+  return { project_id: null, lines: [makeEmptyLine()] }
+}
+
+// Group flat entries (project/stage/subtask/hours) into per-project cards, each
+// holding one line per stage/subtask. Preserves first-seen project order.
+function groupsFromEntries(entries) {
+  const byProject = new Map()
+  for (const e of entries || []) {
+    const pid = e.project_id ?? null
+    if (!byProject.has(pid)) byProject.set(pid, { project_id: pid, lines: [] })
+    byProject.get(pid).lines.push({
+      stage_id: e.stage_id ?? null,
+      subtask_id: e.subtask_id ?? null,
+      daily: e.daily ? padDaily(e.daily) : distributeHours(e.hours || 0),
+      description: e.description || ''
+    })
+  }
+  return byProject.size ? [...byProject.values()] : [makeEmptyGroup()]
 }
 
 // ── Stage / subtask options, fetched lazily per project ──
@@ -207,10 +254,10 @@ async function ensureStages(projectId) {
   }
 }
 
-function onProjectChange(row) {
-  row.stage_id = null
-  row.subtask_id = null
-  ensureStages(row.project_id)
+function onProjectChange(group) {
+  // Changing the project invalidates every stage/subtask line under it.
+  for (const l of group.lines) { l.stage_id = null; l.subtask_id = null }
+  ensureStages(group.project_id)
 }
 
 // Draft storage keyed by week start (reactive key). Server-backed per account,
@@ -225,19 +272,27 @@ const restorableDraft = ref(null)
 // blank draft over the user's real one.
 const hydrating = ref(true)
 
-function rowHasContent(r) {
-  return !!(r && (r.project_id || (r.description && r.description.trim()) ||
-    (Array.isArray(r.daily) && r.daily.some(h => Number(h) > 0))))
+function lineHasContent(l) {
+  return !!(l && ((l.description && l.description.trim()) ||
+    (Array.isArray(l.daily) && l.daily.some(h => Number(h) > 0))))
+}
+function groupHasContent(g) {
+  return !!(g && (g.project_id || (g.lines || []).some(lineHasContent)))
 }
 // Does the live form hold anything worth saving?
 function formHasContent() {
-  return !!description.value.trim() || rows.value.some(rowHasContent)
+  return !!description.value.trim() || groups.value.some(groupHasContent)
 }
-// Does a loaded draft hold anything worth restoring? (avoids a banner for blank drafts)
+// Does a loaded draft hold anything worth restoring? (avoids a banner for blank
+// drafts). Handles the new grouped shape and legacy flat `rows` drafts.
 function draftHasContent(d) {
   if (!d) return false
   if (d.description && d.description.trim()) return true
-  return Array.isArray(d.rows) && d.rows.some(rowHasContent)
+  if (Array.isArray(d.groups)) return d.groups.some(groupHasContent)
+  if (Array.isArray(d.rows)) return d.rows.some(r => !!(r && (r.project_id ||
+    (r.description && r.description.trim()) ||
+    (Array.isArray(r.daily) && r.daily.some(h => Number(h) > 0)))))
+  return false
 }
 
 // Sync from store - convert flat entries to grid rows
@@ -247,17 +302,11 @@ watch(() => props.week, async () => {
 
   const storeEntries = store.form.entries || []
   if (storeEntries.length > 0) {
-    rows.value = storeEntries.map(e => ({
-      project_id: e.project_id,
-      stage_id: e.stage_id ?? null,
-      subtask_id: e.subtask_id ?? null,
-      daily: e.daily ? padDaily(e.daily) : distributeHours(e.hours || 0),
-      description: e.description || ''
-    }))
+    groups.value = groupsFromEntries(storeEntries)
     // Load stage options for every project already on the sheet.
-    for (const id of new Set(rows.value.map(r => r.project_id).filter(Boolean))) ensureStages(id)
+    for (const id of new Set(groups.value.map(g => g.project_id).filter(Boolean))) ensureStages(id)
   } else {
-    rows.value = [makeEmptyRow()]
+    groups.value = [makeEmptyGroup()]
   }
 
   // This week's draft loads asynchronously from the server. Reset the banner,
@@ -283,27 +332,30 @@ function distributeHours(total) {
   return days
 }
 
-// Sync rows back to store as flat entries (for submission)
-watch([description, rows], () => {
+// Sync groups back to store as FLAT entries (one per stage/subtask line) — the
+// store, API and backend all keep the flat per-(project,stage,subtask) shape.
+watch([description, groups], () => {
   store.form.description = description.value
-  store.form.entries = rows.value.map(r => ({
-    project_id: r.project_id,
-    stage_id: r.stage_id ?? null,
-    subtask_id: r.subtask_id ?? null,
-    hours: rowTotalForRow(r),
-    description: r.description,
-    daily: [...r.daily]
-  }))
+  store.form.entries = groups.value.flatMap(g =>
+    g.lines.map(l => ({
+      project_id: g.project_id,
+      stage_id: l.stage_id ?? null,
+      subtask_id: l.subtask_id ?? null,
+      hours: lineTotal(l),
+      description: l.description,
+      daily: [...l.daily]
+    }))
+  )
 }, { deep: true })
 
 // Auto-save draft on changes - but never during hydration, and never an empty
 // form (which would clobber a real saved draft). To clear a draft, use Discard.
-watch([description, rows], () => {
+watch([description, groups], () => {
   if (hydrating.value) return
   if (!formHasContent()) return
   saveTsDraft({
     description: description.value,
-    rows: JSON.parse(JSON.stringify(rows.value))
+    groups: JSON.parse(JSON.stringify(groups.value))
   })
 }, { deep: true })
 
@@ -319,16 +371,21 @@ function restoreTsDraft() {
   const d = restorableDraft.value || tsDraft.value
   if (!d) return
   description.value = d.description || ''
-  if (d.rows) {
-    rows.value = d.rows.map(r => ({
-      project_id: r.project_id,
-      stage_id: r.stage_id ?? null,
-      subtask_id: r.subtask_id ?? null,
-      daily: padDaily(r.daily),
-      description: r.description || ''
+  if (Array.isArray(d.groups)) {
+    groups.value = d.groups.map(g => ({
+      project_id: g.project_id ?? null,
+      lines: (g.lines && g.lines.length ? g.lines : [makeEmptyLine()]).map(l => ({
+        stage_id: l.stage_id ?? null,
+        subtask_id: l.subtask_id ?? null,
+        daily: padDaily(l.daily),
+        description: l.description || ''
+      }))
     }))
-    for (const id of new Set(rows.value.map(r => r.project_id).filter(Boolean))) ensureStages(id)
+  } else if (Array.isArray(d.rows)) {
+    // Legacy flat draft → group it.
+    groups.value = groupsFromEntries(d.rows)
   }
+  for (const id of new Set(groups.value.map(g => g.project_id).filter(Boolean))) ensureStages(id)
   showDraftBanner.value = false
 }
 
@@ -339,52 +396,54 @@ function discardTsDraft() {
 }
 
 // Totals
-function rowTotalForRow(row) {
-  return Math.round(row.daily.reduce((s, v) => s + (Number(v) || 0), 0) * 10) / 10
+function lineTotal(line) {
+  return Math.round((line.daily || []).reduce((s, v) => s + (Number(v) || 0), 0) * 10) / 10
 }
 
-function rowTotal(ri) {
-  return rowTotalForRow(rows.value[ri])
+function groupTotal(gi) {
+  const g = groups.value[gi]
+  if (!g) return 0
+  return Math.round(g.lines.reduce((s, l) => s + lineTotal(l), 0) * 10) / 10
 }
 
 function dayTotal(di) {
-  return Math.round(rows.value.reduce((s, r) => s + (Number(r.daily[di]) || 0), 0) * 10) / 10
+  let sum = 0
+  for (const g of groups.value) for (const l of g.lines) sum += Number(l.daily[di]) || 0
+  return Math.round(sum * 10) / 10
 }
 
 const grandTotal = computed(() => {
-  return Math.round(rows.value.reduce((s, r) => s + rowTotalForRow(r), 0) * 10) / 10
+  let sum = 0
+  for (const g of groups.value) for (const l of g.lines) sum += lineTotal(l)
+  return Math.round(sum * 10) / 10
 })
-
-// A row only "counts" once it has a project AND some hours. A project row left
-// at 0h means the employee didn't work on it this week - it's ignored, not an
-// error (and gets dropped from the payload on submit).
-function rowIsActive(r) {
-  return !!(r.project_id && rowTotalForRow(r) > 0)
-}
 
 // Spell out exactly what's blocking submission, so an employee who has "filled
 // everything" can see what's still holding the button disabled. This is also the
 // single source of truth for validity (isValid = nothing missing).
 const missingItems = computed(() => {
   const out = []
-  const active = rows.value.filter(rowIsActive)
-  // Hours logged against a row with no project selected would be silently lost.
-  if (rows.value.some(r => !r.project_id && rowTotalForRow(r) > 0)) {
-    out.push('Select a project for every row that has hours logged.')
+  // Flatten to {group, line} pairs so validation sees both the project (group
+  // level) and the stage/hours (line level).
+  const pairs = groups.value.flatMap(g => g.lines.map(l => ({ g, l })))
+  const active = pairs.filter(({ g, l }) => g.project_id && lineTotal(l) > 0)
+  // Hours logged under a card with no project selected would be silently lost.
+  if (groups.value.some(g => !g.project_id && g.lines.some(l => lineTotal(l) > 0))) {
+    out.push('Select a project for every card that has hours logged.')
   }
   // A stage is required once the project defines any - hours must be
   // attributable to a stage so stage progress and spend stay meaningful.
-  if (rows.value.some(r =>
-    r.project_id && rowTotalForRow(r) > 0 &&
-    stagesFor(r.project_id).length > 0 && !r.stage_id
+  if (pairs.some(({ g, l }) =>
+    g.project_id && lineTotal(l) > 0 &&
+    stagesFor(g.project_id).length > 0 && !l.stage_id
   )) {
-    out.push('Select a stage for every row logged against a project that uses stages.')
+    out.push('Select a stage for every line logged against a project that uses stages.')
   }
   if (active.length === 0) {
     out.push('Log hours for at least one project.')
   }
-  if (active.some(r => (r.description || '').trim().length <= 3)) {
-    out.push('Add a task description (4+ characters) for each project you logged hours on.')
+  if (active.some(({ l }) => (l.description || '').trim().length <= 3)) {
+    out.push('Add a task description (4+ characters) for each stage line you logged hours on.')
   }
   if (description.value.trim().length < 20) {
     const n = description.value.trim().length
@@ -406,13 +465,25 @@ function getProjectName(pid) {
   return p ? p.name : `Project #${pid}`
 }
 
-function addRow() {
-  rows.value.push(makeEmptyRow())
+function addGroup() {
+  groups.value.push(makeEmptyGroup())
 }
 
-function removeRow(index) {
-  if (rows.value.length > 1) {
-    rows.value.splice(index, 1)
+function removeGroup(index) {
+  if (groups.value.length > 1) {
+    groups.value.splice(index, 1)
+  }
+}
+
+// Add another stage/subtask line under the same project — the whole point of
+// this change: no re-selecting the project to log a second stage.
+function addLine(group) {
+  group.lines.push(makeEmptyLine())
+}
+
+function removeLine(group, index) {
+  if (group.lines.length > 1) {
+    group.lines.splice(index, 1)
   }
 }
 
@@ -608,6 +679,28 @@ label {
   padding: 14px; background: var(--color-surface); transition: border-color .15s, box-shadow .15s;
 }
 .entry-card.filled { border-color: var(--color-primary); box-shadow: 0 0 0 3px rgba(40,116,117,.06); }
+
+/* Per-project card holds one or more stage/subtask lines */
+.ec-lines { display: flex; flex-direction: column; gap: 10px; }
+.ec-line {
+  border: 1px solid var(--color-outline-variant); border-radius: var(--radius-lg);
+  padding: 10px 12px; background: var(--color-surface-container-lowest, #f8fafc);
+}
+.ec-line-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.ec-line-head .ec-selects { flex: 1; }
+.ec-line-right { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.ec-total.sm { font-size: 13px; min-width: 38px; }
+.ec-nostage { font-size: 12px; color: var(--color-on-surface-variant); font-style: italic; }
+/* Day chips need contrast against the tinted line background */
+.ec-line .ec-day { background: var(--color-surface); border: 1px solid var(--color-outline-variant); }
+.btn-add-stage {
+  display: inline-flex; align-items: center; gap: 4px; margin-top: 12px;
+  padding: 6px 12px; background: none; color: var(--color-primary);
+  border: 1px dashed var(--color-outline); border-radius: var(--radius-md);
+  font-size: 12.5px; font-weight: 700; cursor: pointer; transition: all .15s;
+}
+.btn-add-stage:hover { background: var(--color-primary-light); border-color: var(--color-primary); }
+.btn-add-stage .material-symbols-outlined { font-size: 15px; }
 
 .ec-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
 .ec-selects { display: flex; align-items: center; gap: 4px; flex: 1; flex-wrap: wrap; min-width: 0; }
