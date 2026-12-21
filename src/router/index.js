@@ -1,5 +1,6 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { authAPI } from '../api/auth'
 
 const routes = [
   {
@@ -246,6 +247,32 @@ function dashboardForRole(role) {
       return '/login'
   }
 }
+
+// Deep-link sign-in for embeds (e.g. the marketing site's live demo):
+// `#/login?as=admin|pm|employee` signs in as that seeded user and lands on
+// their dashboard, so a prospect never sees the login form. Goes through the
+// same mock /auth/login handler the form uses.
+const AUTO_LOGIN = {
+  admin: { email: 'admin1@demostudio.com', role: 'admin' },
+  pm: { email: 'pm1@demostudio.com', role: 'project_manager' },
+  employee: { email: 'employee1@demostudio.com', role: 'employee' },
+}
+
+router.beforeEach(async (to) => {
+  const target = AUTO_LOGIN[to.query.as]
+  if (!target) return true
+  const authStore = useAuthStore()
+  if (!authStore.isAuthenticated || authStore.role !== target.role) {
+    try {
+      const { data } = await authAPI.login(target.email, 'demo')
+      authStore.setToken(data.access_token, data.role || target.role)
+    } catch (e) {
+      console.error('Demo auto-login failed:', e)
+      return { path: '/login', replace: true }
+    }
+  }
+  return { path: dashboardForRole(authStore.role), replace: true }
+})
 
 router.beforeEach((to, from, next) => {
   const authStore = useAuthStore()
